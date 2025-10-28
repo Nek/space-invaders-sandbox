@@ -42,9 +42,23 @@
 
 ;; Implement padded-subvec function in Clojure that differs from standard subvec by allowing out-of-bounds indices with a default value to return. It shouldn't wrap around. It should fill missing indices with the provided default value. Also, implement test for it. AI!
 
-(padded-subvec-basic)
+(t/deftest test-padded-subvec
+  (t/testing "normal in-bounds subvec"
+    (t/is (= [2 3 4] (padded-subvec [1 2 3 4 5] 1 4 :x))))
+  (t/testing "start before beginning"
+    (t/is (= [:x :x 1 2] (padded-subvec [1 2 3 4 5] -2 2 :x))))
+  (t/testing "end after end"
+    (t/is (= [4 5 :x :x] (padded-subvec [1 2 3 4 5] 3 7 :x))))
+  (t/testing "both start and end out of bounds"
+    (t/is (= [:x 1 2 3 4 5 :x] (padded-subvec [1 2 3 4 5] -1 7 :x))))
+  (t/testing "completely before vector"
+    (t/is (= [:x :x :x] (padded-subvec [1 2 3 4 5] -5 -2 :x))))
+  (t/testing "completely after vector"
+    (t/is (= [:x :x :x] (padded-subvec [1 2 3 4 5] 6 9 :x))))
+  (t/testing "empty result"
+    (t/is (= [] (padded-subvec [1 2 3 4 5] 2 2 :x)))))
 
-(padded-subvec [1 2 3 4 5] -1 7 :x)
+(test-padded-subvec)
 
 (defn get-rect [chars {:keys [x y w h]}]
   (let [rows (subvec chars y (+ y h))]
