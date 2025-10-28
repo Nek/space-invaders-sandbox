@@ -45,86 +45,91 @@
   (vec (for [i (range start end)]
          (nth v i default))))
 
- (t/deftest test-padded-subvec
-   (t/testing "normal in-bounds subvec"
-     (t/is (= [2 3 4] (padded-subvec [1 2 3 4 5] 1 4 :x))))
-   (t/testing "start before beginning"
-     (t/is (= [:x :x 1 2] (padded-subvec [1 2 3 4 5] -2 2 :x))))
-   (t/testing "end after end"
-     (t/is (= [4 5 :x :x] (padded-subvec [1 2 3 4 5] 3 7 :x))))
-   (t/testing "both start and end out of bounds"
-     (t/is (= [:x 1 2 3 4 5 :x :x] (padded-subvec [1 2 3 4 5] -1 7 :x))))
-   (t/testing "completely before vector"
-     (t/is (= [:x :x :x] (padded-subvec [1 2 3 4 5] -5 -2 :x))))
-   (t/testing "completely after vector"
-     (t/is (= [:x :x :x] (padded-subvec [1 2 3 4 5] 6 9 :x))))
-   (t/testing "empty result"
-     (t/is (= [] (padded-subvec [1 2 3 4 5] 2 2 :x)))))
+(t/deftest test-padded-subvec
+  (t/testing "normal in-bounds subvec"
+    (t/is (= [2 3 4] (padded-subvec [1 2 3 4 5] 1 4 :x))))
+  (t/testing "start before beginning"
+    (t/is (= [:x :x 1 2] (padded-subvec [1 2 3 4 5] -2 2 :x))))
+  (t/testing "end after end"
+    (t/is (= [4 5 :x :x] (padded-subvec [1 2 3 4 5] 3 7 :x))))
+  (t/testing "both start and end out of bounds"
+    (t/is (= [:x 1 2 3 4 5 :x :x] (padded-subvec [1 2 3 4 5] -1 7 :x))))
+  (t/testing "completely before vector"
+    (t/is (= [:x :x :x] (padded-subvec [1 2 3 4 5] -5 -2 :x))))
+  (t/testing "completely after vector"
+    (t/is (= [:x :x :x] (padded-subvec [1 2 3 4 5] 6 9 :x))))
+  (t/testing "empty result"
+    (t/is (= [] (padded-subvec [1 2 3 4 5] 2 2 :x)))))
 
- (test-padded-subvec)
+(test-padded-subvec)
 
- (defn get-rect [chars {:keys [x y w h]}]
-   (let [rows (subvec chars y (+ y h))]
-     (mapv #(subvec % x (+ x w)) rows)))
+(defn get-rect [chars {:keys [x y w h]}]
+  (let [rows (subvec chars y (+ y h))]
+    (mapv #(subvec % x (+ x w)) rows)))
 
- (get-rect (ascii->array "abc\ndef\nghi") {:x 0 :y 1 :w 1 :h 2})
+(get-rect (ascii->array "abc\ndef\nghi") {:x 0 :y 1 :w 1 :h 2})
 
- (t/deftest test-get-rect
-   (t/testing "rect of the input should produce the input"
-     (t/is (let [input (ascii->array "abc\ndef\nghi")
-                 w (count (first input))
-                 h (count input)
-                 output (get-rect input {:x 0 :y 0 :w w :h h})]
-             (= input output)))))
+(t/deftest test-get-rect
+  (t/testing "rect of the input should produce the input"
+    (t/is (let [input (ascii->array "abc\ndef\nghi")
+                w (count (first input))
+                h (count input)
+                output (get-rect input {:x 0 :y 0 :w w :h h})]
+            (= input output)))))
 
- (test-get-rect)
+(test-get-rect)
 
- (str/split "abc" #"")
+(str/split "abc" #"")
 
- (defn str->mat [s]
-   (->> s
-        (str/split-lines)
-        (mapv #(str/split % #""))))
+(defn str->mat [s]
+  (->> s
+       (str/split-lines)
+       (mapv #(str/split % #""))))
 
- (str->mat "abc\ndef\nghi")
+(str->mat "abc\ndef\nghi")
 
- (defn submatrix [mat {:keys [x y w h]}]
-   (let [rows (padded-subvec mat y (+ y h) (vec (repeat w nil)))]
-     (mapv #(padded-subvec % x (+ x w) nil) rows)))
+(defn submatrix [mat {:keys [x y w h]} & {:keys [default] :or {default nil}}]
+  (let [rows (padded-subvec mat y (+ y h) (vec (repeat w default)))]
+    (mapv #(padded-subvec % x (+ x w) default) rows)))
 
- (t/deftest test-submatrix
-   (t/testing "extract submatrix fully within bounds"
-     (t/is (= [[5 6] [8 9]]
-              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 1 :y 1 :w 2 :h 2}))))
-   (t/testing "extract entire matrix"
-     (t/is (= [[1 2 3] [4 5 6] [7 8 9]]
-              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 0 :w 3 :h 3}))))
-   (t/testing "extract single cell"
-     (t/is (= [[5]]
-              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 1 :y 1 :w 1 :h 1}))))
-   (t/testing "x extends beyond right edge"
-     (t/is (= [[3 nil nil] [6 nil nil] [9 nil nil]]
-              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 2 :y 0 :w 3 :h 3}))))
-   (t/testing "y extends beyond bottom edge"
-     (t/is (= [[7 8 9] [nil nil nil] [nil nil nil]]
-              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 2 :w 3 :h 3}))))
-   (t/testing "x starts before left edge"
-     (t/is (= [[nil nil 1 2] [nil nil 4 5] [nil nil 7 8]]
-              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x -2 :y 0 :w 4 :h 3}))))
-   (t/testing "y starts before top edge"
-     (t/is (= [[nil nil nil] [nil nil nil] [1 2 3]]
-              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y -2 :w 3 :h 3}))))
-   (t/testing "completely out of bounds to the right"
-     (t/is (= [[nil nil] [nil nil] [nil nil]]
-              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 5 :y 0 :w 2 :h 3}))))
-   (t/testing "completely out of bounds below"
-     (t/is (= [[nil nil nil] [nil nil nil]]
-              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 5 :w 3 :h 2}))))
-   (t/testing "works with non-numeric values"
-     (t/is (= [["b" "c"] ["e" "f"]]
-              (submatrix [["a" "b" "c"] ["d" "e" "f"]] {:x 1 :y 0 :w 2 :h 2}))))
-   (t/testing "empty submatrix"
-     (t/is (= []
-              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 0 :w 0 :h 0})))))
+(t/deftest test-submatrix
+  (t/testing "extract submatrix fully within bounds"
+    (t/is (= [[5 6] [8 9]]
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 1 :y 1 :w 2 :h 2}))))
+  (t/testing "extract entire matrix"
+    (t/is (= [[1 2 3] [4 5 6] [7 8 9]]
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 0 :w 3 :h 3}))))
+  (t/testing "extract single cell"
+    (t/is (= [[5]]
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 1 :y 1 :w 1 :h 1}))))
+  (t/testing "x extends beyond right edge"
+    (t/is (= [[3 nil nil] [6 nil nil] [9 nil nil]]
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 2 :y 0 :w 3 :h 3}))))
+  (t/testing "y extends beyond bottom edge"
+    (t/is (= [[7 8 9] [nil nil nil] [nil nil nil]]
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 2 :w 3 :h 3}))))
+  (t/testing "x starts before left edge"
+    (t/is (= [[nil nil 1 2] [nil nil 4 5] [nil nil 7 8]]
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x -2 :y 0 :w 4 :h 3}))))
+  (t/testing "y starts before top edge"
+    (t/is (= [[nil nil nil] [nil nil nil] [1 2 3]]
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y -2 :w 3 :h 3}))))
+  (t/testing "completely out of bounds to the right"
+    (t/is (= [[nil nil] [nil nil] [nil nil]]
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 5 :y 0 :w 2 :h 3}))))
+  (t/testing "completely out of bounds below"
+    (t/is (= [[nil nil nil] [nil nil nil]]
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 5 :w 3 :h 2}))))
+  (t/testing "works with non-numeric values"
+    (t/is (= [["b" "c"] ["e" "f"]]
+             (submatrix [["a" "b" "c"] ["d" "e" "f"]] {:x 1 :y 0 :w 2 :h 2}))))
+  (t/testing "empty submatrix"
+    (t/is (= []
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 0 :w 0 :h 0}))))
+  (t/testing "default value other than nil"
+    (t/is (= [[0 0 1] [0 0 4] [0 0 7]]
+             (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x -2 :y 0 :w 3 :h 3} :default 0)))))
 
- (test-submatrix)
+(test-submatrix)
+
+;; Implement compute-similarity between two matrices. The similarity is defined as one minus sum of hamming distances between matrices rows divided by total number of elements. AI!
