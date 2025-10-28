@@ -39,8 +39,17 @@
        (str/split-lines)
        (mapv #(str/split % #""))))
 
-
-;; Implement padded-subvec function in Clojure that differs from standard subvec by allowing out-of-bounds indices with a default value to return. It shouldn't wrap around. It should fill missing indices with the provided default value. Also, implement test for it. AI!
+(defn padded-subvec
+  "Returns a subvector from start (inclusive) to end (exclusive).
+   If indices are out of bounds, fills with default-val instead of throwing an error."
+  [v start end default-val]
+  (let [v-len (count v)
+        result-len (- end start)]
+    (vec
+     (for [i (range start end)]
+       (if (and (>= i 0) (< i v-len))
+         (nth v i)
+         default-val)))))
 
 (t/deftest test-padded-subvec
   (t/testing "normal in-bounds subvec"
@@ -88,4 +97,3 @@
 (defn submatrix [mat {:keys [x y w h]}]
   (let [rows (padded-subvec mat y (+ y h) (vec (repeat w nil)))]
     (mapv #(padded-subvec % x (+ x w) nil) rows)))
-
