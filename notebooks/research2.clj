@@ -39,18 +39,6 @@
        (str/split-lines)
        (mapv #(str/split % #""))))
 
-(defn padded-subvec
-  "Returns a subvector from start (inclusive) to end (exclusive).
-   If indices are out of bounds, fills with default-val instead of throwing an error."
-  [v start end default-val]
-  (let [v-len (count v)
-        result-len (- end start)]
-    (vec
-     (for [i (range start end)]
-       (if (and (>= i 0) (< i v-len))
-         (nth v i)
-         default-val)))))
-
 (t/deftest test-padded-subvec
   (t/testing "normal in-bounds subvec"
     (t/is (= [2 3 4] (padded-subvec [1 2 3 4 5] 1 4 :x))))
@@ -68,6 +56,7 @@
     (t/is (= [] (padded-subvec [1 2 3 4 5] 2 2 :x)))))
 
 (test-padded-subvec)
+;; implement padded-subvec AI!
 
 (defn get-rect [chars {:keys [x y w h]}]
   (let [rows (subvec chars y (+ y h))]
@@ -97,3 +86,4 @@
 (defn submatrix [mat {:keys [x y w h]}]
   (let [rows (padded-subvec mat y (+ y h) (vec (repeat w nil)))]
     (mapv #(padded-subvec % x (+ x w) nil) rows)))
+
