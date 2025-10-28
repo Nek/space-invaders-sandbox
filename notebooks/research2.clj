@@ -63,8 +63,6 @@
 
  (test-padded-subvec)
 
- ;; Implement tests for submatrix function that takes 2d matrix (like [[1 2 3] [4 5 6] [7 8 9]] but values can be of any type) and returns its submatrix at x,y with w and h. It should use padded-subvec and have default parameter for out of bound cells. AI!
-
  (defn get-rect [chars {:keys [x y w h]}]
    (let [rows (subvec chars y (+ y h))]
      (mapv #(subvec % x (+ x w)) rows)))
@@ -94,3 +92,39 @@
    (let [rows (padded-subvec mat y (+ y h) (vec (repeat w nil)))]
      (mapv #(padded-subvec % x (+ x w) nil) rows)))
 
+ (t/deftest test-submatrix
+   (t/testing "extract submatrix fully within bounds"
+     (t/is (= [[5 6] [8 9]]
+              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 1 :y 1 :w 2 :h 2}))))
+   (t/testing "extract entire matrix"
+     (t/is (= [[1 2 3] [4 5 6] [7 8 9]]
+              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 0 :w 3 :h 3}))))
+   (t/testing "extract single cell"
+     (t/is (= [[5]]
+              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 1 :y 1 :w 1 :h 1}))))
+   (t/testing "x extends beyond right edge"
+     (t/is (= [[3 nil nil] [6 nil nil] [9 nil nil]]
+              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 2 :y 0 :w 3 :h 3}))))
+   (t/testing "y extends beyond bottom edge"
+     (t/is (= [[7 8 9] [nil nil nil] [nil nil nil]]
+              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 2 :w 3 :h 3}))))
+   (t/testing "x starts before left edge"
+     (t/is (= [[nil nil 1 2] [nil nil 4 5] [nil nil 7 8]]
+              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x -2 :y 0 :w 4 :h 3}))))
+   (t/testing "y starts before top edge"
+     (t/is (= [[nil nil nil] [nil nil nil] [1 2 3]]
+              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y -2 :w 3 :h 3}))))
+   (t/testing "completely out of bounds to the right"
+     (t/is (= [[nil nil] [nil nil] [nil nil]]
+              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 5 :y 0 :w 2 :h 3}))))
+   (t/testing "completely out of bounds below"
+     (t/is (= [[nil nil nil] [nil nil nil]]
+              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 5 :w 3 :h 2}))))
+   (t/testing "works with non-numeric values"
+     (t/is (= [["b" "c"] ["e" "f"]]
+              (submatrix [["a" "b" "c"] ["d" "e" "f"]] {:x 1 :y 0 :w 2 :h 2}))))
+   (t/testing "empty submatrix"
+     (t/is (= []
+              (submatrix [[1 2 3] [4 5 6] [7 8 9]] {:x 0 :y 0 :w 0 :h 0})))))
+
+ (test-submatrix)
