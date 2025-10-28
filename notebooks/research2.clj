@@ -132,4 +132,29 @@
 
 (test-submatrix)
 
-;; Implement compute-similarity between two matrices. The similarity is defined as one minus sum of hamming distances between matrices rows divided by total number of elements. AI!
+(defn compute-similarity [mat1 mat2]
+  (when (and (= (count mat1) (count mat2))
+             (every? #(= (count (first mat1)) (count %)) mat1)
+             (every? #(= (count (first mat2)) (count %)) mat2)
+             (= (count (first mat1)) (count (first mat2))))
+    (let [total-elements (* (count mat1) (count (first mat1)))
+          total-hamming (reduce + (map hamming-dist mat1 mat2))]
+      (- 1.0 (/ total-hamming total-elements)))))
+
+(t/deftest test-compute-similarity
+  (t/testing "identical matrices"
+    (t/is (= 1.0 (compute-similarity [[1 2 3] [4 5 6]] [[1 2 3] [4 5 6]]))))
+  (t/testing "completely different matrices"
+    (t/is (= 0.0 (compute-similarity [[1 2 3] [4 5 6]] [[7 8 9] [0 1 2]]))))
+  (t/testing "partially similar matrices"
+    (t/is (= 0.5 (compute-similarity [[1 2] [3 4]] [[1 2] [5 6]]))))
+  (t/testing "single element matrices"
+    (t/is (= 1.0 (compute-similarity [[1]] [[1]])))
+    (t/is (= 0.0 (compute-similarity [[1]] [[2]]))))
+  (t/testing "matrices with different dimensions return nil"
+    (t/is (nil? (compute-similarity [[1 2]] [[1 2 3]])))
+    (t/is (nil? (compute-similarity [[1 2] [3 4]] [[1 2]]))))
+  (t/testing "works with string matrices"
+    (t/is (= 2/3 (compute-similarity [["a" "b"] ["c" "d"]] [["a" "b"] ["c" "x"]])))))
+
+(test-compute-similarity)
