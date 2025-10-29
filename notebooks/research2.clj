@@ -191,11 +191,11 @@
 (defn render-radar
   "Render all detections onto an initial radar using a custom render-fn.
    - detections: seq of detections
-   - radar: initial 2D matrix
+   - radar-data: initial 2D matrix
    - render-fn: (fn [detection radar] ...) -> updated radar"
-  [detections radar render-fn]
+  [detections radar-data render-fn]
   (reduce (fn [r det] (render-fn det r))
-          radar
+          radar-data
           detections))
 
 (defn render-invader-info
