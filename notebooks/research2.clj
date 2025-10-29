@@ -10,15 +10,15 @@
 
 (t/deftest test-hamming-dist
   (t/testing "inputs of different length"
-    (t/is (nil? (hamming-dist "" " "))))
+    (t/is (nil? (hamming-dist [] [" "]))))
   (t/testing "inputs of zero length"
-    (t/is (zero? (hamming-dist "" ""))))
+    (t/is (zero? (hamming-dist [] []))))
   (t/testing "same inputs"
-    (t/is (zero? (hamming-dist "-" "-"))))
+    (t/is (zero? (hamming-dist ["-"] ["-"]))))
   (t/testing "different inputs"
-    (t/is (= 1 (hamming-dist "o" "-"))))
+    (t/is (= 1 (hamming-dist ["o"] ["-"]))))
   (t/testing "longer different inputs"
-    (t/is (= 2 (hamming-dist "o--" "-o-")))))
+    (t/is (= 2 (hamming-dist ["o" "-" "-"] ["-" "o" "-"])))))
 
 (test-hamming-dist)
 
