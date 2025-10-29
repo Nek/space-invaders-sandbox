@@ -6,7 +6,7 @@
 
 (defn hamming-dist [a b]
   (when (= (count a) (count b))
-    (count (filter false? (map = a b)))))
+    (count (filterv false? (map = a b)))))
 
 (t/deftest test-hamming-dist
   (t/testing "inputs of different length"
@@ -22,22 +22,17 @@
 
 (test-hamming-dist)
 
-(def invader1-ascii
+(def invader1-raw
   (slurp "data/invader1.txt"))
 
-(def invader2-ascii
+(def invader2-raw
   (slurp "data/invader2.txt"))
 
 (kind/hiccup
  [:div
-  (str/split-lines invader1-ascii)
+  (str/split-lines invader1-raw)
   [:br]
-  (str/split-lines invader2-ascii)])
-
-(defn ascii->array [s]
-  (->> s
-       (str/split-lines)
-       (mapv #(str/split % #""))))
+  (str/split-lines invader2-raw)])
 
 (defn padded-subvec
   "Returns a subvector of `v` from `start` to `end`, padding with `default` if out of bounds."
@@ -63,30 +58,13 @@
 
 (test-padded-subvec)
 
-(defn get-rect [chars {:keys [x y w h]}]
-  (let [rows (subvec chars y (+ y h))]
-    (mapv #(subvec % x (+ x w)) rows)))
-
-(get-rect (ascii->array "abc\ndef\nghi") {:x 0 :y 1 :w 1 :h 2})
-
-(t/deftest test-get-rect
-  (t/testing "rect of the input should produce the input"
-    (t/is (let [input (ascii->array "abc\ndef\nghi")
-                w (count (first input))
-                h (count input)
-                output (get-rect input {:x 0 :y 0 :w w :h h})]
-            (= input output)))))
-
-(test-get-rect)
-
-(str/split "abc" #"")
-
 (defn str->mat [s]
   (->> s
        (str/split-lines)
        (mapv #(str/split % #""))))
 
-(str->mat "abc\ndef\nghi")
+(def invaders [{:label :inv1 :pattern (str->mat invader1-raw)}
+               {:label :inv2 :pattern (str->mat invader2-raw)}])
 
 (defn submatrix [mat {:keys [x y w h]} & {:keys [default] :or {default nil}}]
   (let [rows (padded-subvec mat y (+ y h) (vec (repeat w default)))]
@@ -132,56 +110,78 @@
 
 (test-submatrix)
 
-(defn compute-similarity [mat1 mat2]
-  (when (and (= (count mat1) (count mat2))
-             (every? #(= (count (first mat1)) (count %)) mat1)
-             (every? #(= (count (first mat2)) (count %)) mat2)
-             (= (count (first mat1)) (count (first mat2))))
-    (let [total-elements (* (count mat1) (count (first mat1)))
-          total-hamming (reduce + (map hamming-dist mat1 mat2))]
-      (- 1.0 (/ total-hamming total-elements)))))
-
-(t/deftest test-compute-similarity
-  (t/testing "identical matrices"
-    (t/is (= 1.0 (compute-similarity [[1 2 3] [4 5 6]] [[1 2 3] [4 5 6]]))))
-  (t/testing "completely different matrices"
-    (t/is (= 0.0 (compute-similarity [[1 2 3] [4 5 6]] [[7 8 9] [0 1 2]]))))
-  (t/testing "partially similar matrices"
-    (t/is (= 0.5 (compute-similarity [[1 2] [3 4]] [[1 2] [5 6]]))))
-  (t/testing "single element matrices"
-    (t/is (= 1.0 (compute-similarity [[1]] [[1]])))
-    (t/is (= 0.0 (compute-similarity [[1]] [[2]]))))
-  (t/testing "matrices with different dimensions return nil"
-    (t/is (nil? (compute-similarity [[1 2]] [[1 2 3]])))
-    (t/is (nil? (compute-similarity [[1 2] [3 4]] [[1 2]]))))
-  (t/testing "works with string matrices"
-    (t/is (= 0.75 (compute-similarity [["a" "b"] ["c" "d"]] [["a" "b"] ["c" "x"]])))))
-
-(test-compute-similarity)
-
 (def radar-ascii
   (slurp "data/radar.txt"))
 
 (def radar-data (str->mat radar-ascii))
 
-(def invader1-data (str->mat invader1-ascii))
-
-(def invader2-data (str->mat invader2-ascii))
-
-(defn filter-scores [scores threshold] (filter (fn [{:keys [score]}] (> score threshold)) scores))
-
-(defn find-invader [label inv radar]
-  (let [inv-w (count (first inv))
-        inv-h (count inv)
+(defn find-all-candidates [{:keys [label pattern]} radar]
+  (let [inv-w (count (first pattern))
+        inv-h (count pattern)
+        inv-flat (vec (flatten pattern))
+        inv-count (count inv-flat)
         radar-w (count (first radar))
         radar-h (count radar)]
     (vec (for [y (range (- inv-h) (+ radar-h inv-h))
-               x (range (- inv-w) (+ radar-w inv-w))]
-           (let [r (submatrix radar-data {:x x :y y :w inv-w :h inv-h} :default "x")]
-             {:x x :y y :score (compute-similarity inv r) :label label})))))
+               x (range (- inv-w) (+ radar-w inv-w))
+               :let [r (submatrix radar-data {:x x :y y :w inv-w :h inv-h} :default "x")
+                     r-flat (vec (flatten r))
+                     x-count (count (filterv #(= "x" %) r-flat))
+                     credibility (/ (- inv-count x-count) inv-count)
+                     distance (- (hamming-dist inv-flat r-flat) x-count)
+                     score (/ (- inv-count distance) inv-count)]
+               :when (and (> credibility 0) (> score 0))]
+           {:label label :x x :y y :w inv-w :h inv-h :score score :credibility credibility}))))
 
-(def invaders1 (filter-scores (find-invader :inv1 invader1-data radar-data) 0.72))
-invaders1
+(defn filter-good-candidates [candidates & {:keys [credibility score]
+                                            :or {credibility 0.5 score 0.7}}]
+  (->> candidates
+       (map-indexed (fn [i {:keys [label] :as det}]
+                      (assoc det :id (str (name label) i))))
+       (filterv #(and (> (:credibility %) credibility)
+                      (> (:score %) score)))))
 
-(def invaders2 (filter-scores (find-invader :inv2 invader2-data radar-data) 0.72))
-invaders2
+(defn overlap? [a b]
+  (let [{x1 :x y1 :y w1 :w h1 :h} a
+        {x2 :x y2 :y w2 :w h2 :h} b]
+    (not (or (<= (+ x1 w1) x2)
+             (<= (+ x2 w2) x1)
+             (<= (+ y1 h1) y2)
+             (<= (+ y2 h2) y1)))))
+
+(defn overlapping-invaders [detections]
+  (for [a detections
+        b detections
+        :when (and (not (= (:id a) (:id b)))
+                   (overlap? a b))]
+    [a b]))
+
+(defn weak-candidate? [a b]
+  (if (< (:credibility a) (:credibility b))
+    true
+    (< (:score a) (:score b))))
+
+(defn find-weak-candidates [overlap-pairs]
+  (map (fn [[a b]]
+         (if (weak-candidate? a b) a b))
+       overlap-pairs))
+
+(defn find-invaders [invaders radar & {:keys [credibility score]
+                                       :or {credibility 0.5 score 0.7}}]
+  (let [all-candidates (vec (apply concat (mapv
+                                     #(-> %
+                                          (find-all-candidates radar)
+                                          (filter-good-candidates :credibility credibility
+                                                                  :score score))
+                                     invaders)))
+        weak-candidates-ids (->> all-candidates
+                                 (overlapping-invaders)
+                                 (find-weak-candidates)
+                                 (mapv :id))]
+    (filterv (fn [{:keys [id]}] (nil? (some #{id} weak-candidates-ids))) all-candidates)))
+
+;; (find-invaders invaders radar-data)
+
+(find-invaders invaders radar-data :credibility 0.5 :score 0.5)
+
+(find-invaders invaders radar-data)
