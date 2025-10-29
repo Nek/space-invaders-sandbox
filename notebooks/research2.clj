@@ -124,10 +124,10 @@
                      distance (- (hamming-dist pattern-flat r-flat) x-count)
                      score (/ (- inv-count distance) inv-count)]
                :when (and (> credibility 0) (> score 0))]
-           {:label label :x x :y y :w inv-w :h inv-h
+           {:label label :x x :y y 
+            :w inv-w :h inv-h
             :score score
-            :credibility credibility
-            :pattern pattern}))))
+            :credibility credibility}))))
 
 (defn filter-good-candidates [candidates & {:keys [credibility score]
                                             :or {credibility 0.5 score 0.7}}]
@@ -162,27 +162,6 @@
          (if (weak-candidate? a b) a b))
        overlap-pairs))
 
-(defn assign-readable-ids
-  "Assigns sequential readable IDs to detections (top-to-bottom, left-to-right).
-   Each detection gets:
-   - :readable-id like \"#1\"
-   - :legend string like \"#1 / pattern: inv2 / score: 0.83 / credibility: 0.88\""
-  [detections]
-  (->> detections
-       (sort-by (juxt :y :x))
-       (map-indexed
-        (fn [i det]
-          (let [rid (inc i)
-                readable (str "#" rid)
-                legend   (format "%s / pattern: %s / score: %.2f / credibility: %.2f"
-                                 readable
-                                 (name (:label det))
-                                 (double (:score det))
-                                 (double (:credibility det)))]
-            (assoc det :readable-id readable
-                   :legend legend))))
-       vec))
-
 (defn find-invaders [invaders radar & {:keys [credibility score]
                                        :or {credibility 0.5 score 0.7}}]
   (let [all-candidates (vec (apply concat (mapv
@@ -196,9 +175,7 @@
                                  (find-weak-candidates)
                                  (mapv :id)
                                  set)]
-    (->> all-candidates
-         (filterv (fn [{:keys [id]}] (not (weak-candidates-ids id))))
-         (assign-readable-ids))))
+    (filterv (fn [{:keys [id]}] (not (weak-candidates-ids id))) all-candidates)))
 
 (defn blank-radar
   "Create an empty radar matrix with the same dimensions as `radar-data`."
@@ -217,7 +194,7 @@
           radar
           detections))
 
-(defn render-invader-with-id
+(defn render-invader-info
   "Render invader pixels + overlay readable-id in the middle of visible part."
   [{:keys [x y pattern readable-id]} radar]
   (let [h-max (count radar)
@@ -266,7 +243,30 @@
     (doseq [det detections]
       (println (:legend det)))))
 
+(defn augment-detections
+  "Take raw detections and augment them with visualization fields:
+   - :pattern (so renderers can draw it)
+   - :readable-id (like #1, #2… assigned left-to-right, top-to-bottom)
+   - :legend (formatted string with stats)"
+  [detections invaders]
+  (let [sorted (sort-by (juxt :y :x) detections)]
+    (map-indexed
+     (fn [i det]
+       (let [pattern (:pattern (first (filter #(= (:label %) (:label det)) invaders)))
+             readable-id (str "#" (inc i))
+             legend (format "%s / pattern: %s / score: %.2f / credibility: %.2f"
+                            readable-id
+                            (name (:label det))
+                            (double (:score det))
+                            (double (:credibility det)))]
+         (assoc det
+                :pattern pattern
+                :readable-id readable-id
+                :legend legend)))
+     sorted)))
+
 (def detections (find-invaders invaders radar-data))
 
-;; Radar with actual invader pixels
-(print-radar radar-data detections render-invader-with-id)
+(def detections+vis (augment-detections detections invaders))
+
+(print-radar radar-data detections+vis render-invader-info)
