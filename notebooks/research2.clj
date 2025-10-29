@@ -162,6 +162,27 @@
          (if (weak-candidate? a b) a b))
        overlap-pairs))
 
+(defn assign-readable-ids
+  "Assigns sequential readable IDs to detections (top-to-bottom, left-to-right).
+   Each detection gets:
+   - :readable-id like \"#1\"
+   - :legend string like \"#1 / pattern: inv2 / score: 0.83 / credibility: 0.88\""
+  [detections]
+  (->> detections
+       (sort-by (juxt :y :x))
+       (map-indexed
+        (fn [i det]
+          (let [rid (inc i)
+                readable (str "#" rid)
+                legend   (format "%s / pattern: %s / score: %.2f / credibility: %.2f"
+                                 readable
+                                 (name (:label det))
+                                 (double (:score det))
+                                 (double (:credibility det)))]
+            (assoc det :readable-id readable
+                   :legend legend))))
+       vec))
+
 (defn find-invaders [invaders radar & {:keys [credibility score]
                                        :or {credibility 0.5 score 0.7}}]
   (let [all-candidates (vec (apply concat (mapv
@@ -175,7 +196,9 @@
                                  (find-weak-candidates)
                                  (mapv :id)
                                  set)]
-    (filterv (fn [{:keys [id]}] (not (weak-candidates-ids id))) all-candidates)))
+    (->> all-candidates
+         (filterv (fn [{:keys [id]}] (not (weak-candidates-ids id))))
+         (assign-readable-ids))))
 
 (defn blank-radar
   "Create an empty radar matrix with the same dimensions as `radar-data`."
@@ -194,113 +217,56 @@
           radar
           detections))
 
-;; IDs by position, top→bottom then left→right, starting from #1
-(defn assign-readable-ids
-  [detections]
-  (->> detections
-       (sort-by (juxt :y :x))
-       (map-indexed (fn [i det] (assoc det :id (str "#" (inc i)))))
-       vec))
-
-;; Renders pixels ("o") of the invader (unchanged, shown for completeness)
-(defn render-invader
-  [{:keys [x y pattern]} radar]
+(defn render-invader-with-id
+  "Render invader pixels + overlay readable-id in the middle of visible part."
+  [{:keys [x y pattern readable-id]} radar]
   (let [h-max (count radar)
         w-max (count (first radar))
         inv-h (count pattern)
-        inv-w (count (first pattern))]
-    (reduce
-     (fn [r [dy dx]]
-       (let [ry (+ y dy)
-             rx (+ x dx)
-             v  (get-in pattern [dy dx])]
-         (if (and (= "o" v)
-                  (<= 0 ry) (< ry h-max)
-                  (<= 0 rx) (< rx w-max))
-           (assoc-in r [ry rx] "o")
-           r)))
-     radar
-     (for [dy (range inv-h)
-           dx (range inv-w)]
-       [dy dx]))))
-
-;; Render invader, then overlay a centered " #n " inside the VISIBLE part.
-;; - If only 1 visible row: center in that row.
-;; - If exactly 2 visible rows: pick the one closer to the clipped edge
-;;   (top visible row if bottom is clipped; bottom visible row if top is clipped;
-;;   if no clipping, pick the top of the two).
-;; - Otherwise (≥3 visible rows): pick the middle; for even height, bias toward the clipped edge.
-(defn render-invader-with-id
-  [{:keys [x y w h id pattern]} radar]
-  (let [h-max (count radar)
-        w-max (count (first radar))
-        radar' (render-invader {:x x :y y :pattern pattern} radar)
-
-        ;; visible vertical window
-        vy0 (max 0 y)
-        vy1 (min h-max (+ y h))
-        vh  (max 0 (- vy1 vy0))
-
-        ;; visible horizontal window
-        vx0 (max 0 x)
-        vx1 (min w-max (+ x w))
-        vw  (max 0 (- vx1 vx0))]
-
-    (if (or (zero? vh) (zero? vw))
-      radar'
-      (let [top-clipped?    (< y 0)
-            bottom-clipped? (> (+ y h) h-max)
-            ;; choose vertical line: middle of visible span
-            line (let [mid (+ vy0 (quot vh 2))]
-                   (if (even? vh)
-                     (cond
-                       top-clipped?    mid     ; bias downward
-                       bottom-clipped? (dec mid) ; bias upward
-                       :else           (dec mid)) ; normal even span: pick upper
-                     mid))
-            ;; horizontally center padded id
-            raw-label (str " " id " ")
-            lbl (subs raw-label 0 (min (count raw-label) vw))
-            start-x (+ vx0 (max 0 (quot (- vw (count lbl)) 2)))]
-        (reduce
-         (fn [r [i ch]]
-           (let [rx (+ start-x i)]
-             (if (and (<= 0 line) (< line h-max)
-                      (<= 0 rx)   (< rx w-max))
-               (assoc-in r [line rx] (str ch))
+        inv-w (count (first pattern))
+        ;; compute visible rows
+        visible-ys (filter #(<= 0 (+ y %) (dec h-max)) (range inv-h))
+        center-y (if (seq visible-ys)
+                   (+ y (nth visible-ys (quot (count visible-ys) 2)))
+                   y)
+        center-x (+ x (quot inv-w 2))
+        id-str   (str " " readable-id " ")]
+    (-> (reduce
+         (fn [r [dy dx]]
+           (let [ry (+ y dy)
+                 rx (+ x dx)
+                 v  (get-in pattern [dy dx])]
+             (if (and (= "o" v)
+                      (<= 0 ry) (< ry h-max)
+                      (<= 0 rx) (< rx w-max))
+               (assoc-in r [ry rx] v)
                r)))
-         radar'
-         (map-indexed vector lbl)))))) 
-                                                                  
+         radar
+         (for [dy (range inv-h)
+               dx (range inv-w)]
+           [dy dx]))
+        ;; place ID centered horizontally
+        (update center-y
+                (fn [row]
+                  (let [row (vec row)
+                        start (max 0 (min (- (count row) (count id-str))
+                                          (- center-x (quot (count id-str) 2))))]
+                    (reduce-kv (fn [r i ch] (assoc r (+ start i) (str ch)))
+                               row
+                               (vec id-str))))))))
+
 (defn print-radar
-  "Render detections onto a blank radar (same shape as radar-data).
-   - radar-data: original radar matrix (for dimensions only)
-   - detections: seq of detections
-   - render-fn: one of render-invader / render-invader-block / render-invader-debug"
+  "Render detections with readable IDs into radar, then print radar and legends."
   [radar-data detections render-fn]
   (let [blank (blank-radar radar-data)
         rendered (render-radar detections blank render-fn)]
     (doseq [row rendered]
-      (println (apply str row)))))
-
-(defn print-legend
-  "Print a legend for the detections with id, score, credibility."
-  [detections]
-  (println "\nLegend:")
-  (doseq [{:keys [id score credibility]} detections]
-    (println (format "%s  score=%.2f  credibility=%.2f"
-                     id (double score) (double credibility)))))
+      (println (apply str row)))
+    (println "\nLegend:")
+    (doseq [det detections]
+      (println (:legend det)))))
 
 (def detections (find-invaders invaders radar-data))
 
 ;; Radar with actual invader pixels
-(print-radar radar-data detections render-invader)
-(print-legend detections)
-
-;; Radar with bounding boxes (using first letter of invader label)
-(print-radar radar-data (assign-readable-ids detections) render-invader-with-id)
-(print-legend detections)
-
-;; Radar with just top-left corner markers
-(print-radar radar-data (assign-readable-ids detections) render-invader-with-id)
-(print-legend detections)
+(print-radar radar-data detections render-invader-with-id)
