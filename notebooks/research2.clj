@@ -177,7 +177,9 @@
                                  (mapv choose-weak-candidate)
                                  (mapv :id)
                                  set)]
-    (filterv (fn [{:keys [id]}] (not (weak-candidates-ids id))) all-candidates)))
+    (filterv (fn [{:keys [id]}]
+               (not (weak-candidates-ids id)))
+             all-candidates)))
 
 (defn blank-radar
   "Create an empty radar matrix with the same dimensions as `radar-data`."
