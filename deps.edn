@@ -1,0 +1,3 @@
+{:deps {org.scicloj/clay {:mvn/version "RELEASE"}
+        cnuernber/dtype-next {:mvn/version "10.146"}}
+ :paths ["src" "notebooks"]}

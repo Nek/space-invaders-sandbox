@@ -1,0 +1,10 @@
+docs/*qmd
+temp/
+.clay*
+.aider*
+.DS_Store
+.calva/
+.clj-kondo/
+.cpcache/
+.lsp/
+.nrepl-port

@@ -155,6 +155,33 @@
     (t/is (nil? (compute-similarity [[1 2]] [[1 2 3]])))
     (t/is (nil? (compute-similarity [[1 2] [3 4]] [[1 2]]))))
   (t/testing "works with string matrices"
-    (t/is (= 2/3 (compute-similarity [["a" "b"] ["c" "d"]] [["a" "b"] ["c" "x"]])))))
+    (t/is (= 0.75 (compute-similarity [["a" "b"] ["c" "d"]] [["a" "b"] ["c" "x"]])))))
 
 (test-compute-similarity)
+
+(def radar-ascii
+  (slurp "data/radar.txt"))
+
+(def radar-data (str->mat radar-ascii))
+
+(def invader1-data (str->mat invader1-ascii))
+
+(def invader2-data (str->mat invader2-ascii))
+
+(defn filter-scores [scores threshold] (filter (fn [{:keys [score]}] (> score threshold)) scores))
+
+(defn find-invader [label inv radar]
+  (let [inv-w (count (first inv))
+        inv-h (count inv)
+        radar-w (count (first radar))
+        radar-h (count radar)]
+    (vec (for [y (range (- inv-h) (+ radar-h inv-h))
+               x (range (- inv-w) (+ radar-w inv-w))]
+           (let [r (submatrix radar-data {:x x :y y :w inv-w :h inv-h} :default "x")]
+             {:x x :y y :score (compute-similarity inv r) :label label})))))
+
+(def invaders1 (filter-scores (find-invader :inv1 invader1-data radar-data) 0.72))
+invaders1
+
+(def invaders2 (filter-scores (find-invader :inv2 invader2-data radar-data) 0.72))
+invaders2
