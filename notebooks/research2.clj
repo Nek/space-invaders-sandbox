@@ -56,8 +56,8 @@
        (str/split-lines)
        (mapv #(str/split % #""))))
 
-(def invaders [{:label :inv1 :pattern (str->mat invader1-raw)}
-               {:label :inv2 :pattern (str->mat invader2-raw)}])
+(def invaders-data [{:label :inv1 :pattern (str->mat invader1-raw)}
+                    {:label :inv2 :pattern (str->mat invader2-raw)}])
 
 (defn submatrix [mat {:keys [x y w h]} & {:keys [default] :or {default nil}}]
   (let [rows (padded-subvec mat y (+ y h) (vec (repeat w default)))]
@@ -158,21 +158,23 @@
     (< (:score a) (:score b)) a
     :else b))
 
-(defn find-weak-candidates [overlap-pairs]
-  (map choose-weak-candidate
-       overlap-pairs))
-
-(defn find-invaders [invaders radar & {:keys [credibility score]
-                                       :or {credibility 0.5 score 0.7}}]
-  (let [all-candidates (vec (apply concat (mapv
-                                           #(-> %
-                                                (find-all-candidates radar)
-                                                (filter-good-candidates :credibility credibility
-                                                                        :score score))
-                                           invaders)))
+(defn find-invaders [invaders-data
+                     radar-data
+                     & {:keys [credibility score]
+                        :or   {credibility 0.5
+                               score       0.7}}]
+  (let [all-candidates (->> invaders-data
+                            (mapv
+                             #(-> %
+                                  (find-all-candidates radar-data)
+                                  (filter-good-candidates
+                                   :credibility credibility
+                                   :score score)))
+                            (apply concat)
+                            (vec))
         weak-candidates-ids (->> all-candidates
                                  (overlapping-invaders)
-                                 (find-weak-candidates)
+                                 (mapv choose-weak-candidate)
                                  (mapv :id)
                                  set)]
     (filterv (fn [{:keys [id]}] (not (weak-candidates-ids id))) all-candidates)))
@@ -265,8 +267,8 @@
                 :legend legend)))
      sorted)))
 
-(def detections (find-invaders invaders radar-data))
+(def detections (find-invaders invaders-data radar-data))
 detections
-(def detections+vis (augment-detections detections invaders))
+(def detections+vis (augment-detections detections invaders-data))
 
 (print-radar radar-data detections+vis render-invader-info)
