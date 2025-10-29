@@ -152,14 +152,14 @@
                    (overlap? a b))]
     [a b]))
 
-(defn weak-candidate? [a b]
-  (if (< (:credibility a) (:credibility b))
-    true
-    (< (:score a) (:score b))))
+(defn choose-weak-candidate [[a b]]
+  (cond
+    (< (:credibility a) (:credibility b)) a
+    (< (:score a) (:score b)) a
+    :else b))
 
 (defn find-weak-candidates [overlap-pairs]
-  (map (fn [[a b]]
-         (if (weak-candidate? a b) a b))
+  (map choose-weak-candidate
        overlap-pairs))
 
 (defn find-invaders [invaders radar & {:keys [credibility score]
@@ -266,7 +266,7 @@
      sorted)))
 
 (def detections (find-invaders invaders radar-data))
-
+detections
 (def detections+vis (augment-detections detections invaders))
 
 (print-radar radar-data detections+vis render-invader-info)
