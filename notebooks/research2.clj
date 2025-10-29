@@ -1,8 +1,7 @@
 (ns research2
   (:require
    [clojure.string :as str]
-   [clojure.test :as t]
-   [scicloj.kindly.v4.kind :as kind]))
+   [clojure.test :as t]))
 
 (defn hamming-dist [a b]
   (when (= (count a) (count b))
@@ -27,12 +26,6 @@
 
 (def invader2-raw
   (slurp "data/invader2.txt"))
-
-(kind/hiccup
- [:div
-  (str/split-lines invader1-raw)
-  [:br]
-  (str/split-lines invader2-raw)])
 
 (defn padded-subvec
   "Returns a subvector of `v` from `start` to `end`, padding with `default` if out of bounds."
@@ -118,8 +111,8 @@
 (defn find-all-candidates [{:keys [label pattern]} radar]
   (let [inv-w (count (first pattern))
         inv-h (count pattern)
-        inv-flat (vec (flatten pattern))
-        inv-count (count inv-flat)
+        pattern-flat (vec (flatten pattern))
+        inv-count (count pattern-flat)
         radar-w (count (first radar))
         radar-h (count radar)]
     (vec (for [y (range (- inv-h) (+ radar-h inv-h))
@@ -128,10 +121,13 @@
                      r-flat (vec (flatten r))
                      x-count (count (filterv #(= "x" %) r-flat))
                      credibility (/ (- inv-count x-count) inv-count)
-                     distance (- (hamming-dist inv-flat r-flat) x-count)
+                     distance (- (hamming-dist pattern-flat r-flat) x-count)
                      score (/ (- inv-count distance) inv-count)]
                :when (and (> credibility 0) (> score 0))]
-           {:label label :x x :y y :w inv-w :h inv-h :score score :credibility credibility}))))
+           {:label label :x x :y y :w inv-w :h inv-h
+            :score score
+            :credibility credibility
+            :pattern pattern}))))
 
 (defn filter-good-candidates [candidates & {:keys [credibility score]
                                             :or {credibility 0.5 score 0.7}}]
@@ -169,19 +165,142 @@
 (defn find-invaders [invaders radar & {:keys [credibility score]
                                        :or {credibility 0.5 score 0.7}}]
   (let [all-candidates (vec (apply concat (mapv
-                                     #(-> %
-                                          (find-all-candidates radar)
-                                          (filter-good-candidates :credibility credibility
-                                                                  :score score))
-                                     invaders)))
+                                           #(-> %
+                                                (find-all-candidates radar)
+                                                (filter-good-candidates :credibility credibility
+                                                                        :score score))
+                                           invaders)))
         weak-candidates-ids (->> all-candidates
                                  (overlapping-invaders)
                                  (find-weak-candidates)
-                                 (mapv :id))]
-    (filterv (fn [{:keys [id]}] (nil? (some #{id} weak-candidates-ids))) all-candidates)))
+                                 (mapv :id)
+                                 set)]
+    (filterv (fn [{:keys [id]}] (not (weak-candidates-ids id))) all-candidates)))
 
-;; (find-invaders invaders radar-data)
+(defn blank-radar
+  "Create an empty radar matrix with the same dimensions as `radar-data`."
+  [radar-data]
+  (let [h (count radar-data)
+        w (count (first radar-data))]
+    (vec (repeat h (vec (repeat w "-"))))))
 
-(find-invaders invaders radar-data :credibility 0.5 :score 0.5)
+(defn render-radar
+  "Render all detections onto an initial radar using a custom render-fn.
+   - detections: seq of detections
+   - radar: initial 2D matrix
+   - render-fn: (fn [detection radar] ...) -> updated radar"
+  [detections radar render-fn]
+  (reduce (fn [r det] (render-fn det r))
+          radar
+          detections))
 
-(find-invaders invaders radar-data)
+;; IDs by position, top→bottom then left→right, starting from #1
+(defn assign-readable-ids
+  [detections]
+  (->> detections
+       (sort-by (juxt :y :x))
+       (map-indexed (fn [i det] (assoc det :id (str "#" (inc i)))))
+       vec))
+
+;; Renders pixels ("o") of the invader (unchanged, shown for completeness)
+(defn render-invader
+  [{:keys [x y pattern]} radar]
+  (let [h-max (count radar)
+        w-max (count (first radar))
+        inv-h (count pattern)
+        inv-w (count (first pattern))]
+    (reduce
+     (fn [r [dy dx]]
+       (let [ry (+ y dy)
+             rx (+ x dx)
+             v  (get-in pattern [dy dx])]
+         (if (and (= "o" v)
+                  (<= 0 ry) (< ry h-max)
+                  (<= 0 rx) (< rx w-max))
+           (assoc-in r [ry rx] "o")
+           r)))
+     radar
+     (for [dy (range inv-h)
+           dx (range inv-w)]
+       [dy dx]))))
+
+;; Render invader, then overlay a centered " #n " inside the VISIBLE part.
+;; - If only 1 visible row: center in that row.
+;; - If exactly 2 visible rows: pick the one closer to the clipped edge
+;;   (top visible row if bottom is clipped; bottom visible row if top is clipped;
+;;   if no clipping, pick the top of the two).
+;; - Otherwise (≥3 visible rows): pick the middle; for even height, bias toward the clipped edge.
+(defn render-invader-with-id
+  [{:keys [x y w h id pattern]} radar]
+  (let [h-max (count radar)
+        w-max (count (first radar))
+        radar' (render-invader {:x x :y y :pattern pattern} radar)
+
+        ;; visible vertical window
+        vy0 (max 0 y)
+        vy1 (min h-max (+ y h))
+        vh  (max 0 (- vy1 vy0))
+
+        ;; visible horizontal window
+        vx0 (max 0 x)
+        vx1 (min w-max (+ x w))
+        vw  (max 0 (- vx1 vx0))]
+
+    (if (or (zero? vh) (zero? vw))
+      radar'
+      (let [top-clipped?    (< y 0)
+            bottom-clipped? (> (+ y h) h-max)
+            ;; choose vertical line: middle of visible span
+            line (let [mid (+ vy0 (quot vh 2))]
+                   (if (even? vh)
+                     (cond
+                       top-clipped?    mid     ; bias downward
+                       bottom-clipped? (dec mid) ; bias upward
+                       :else           (dec mid)) ; normal even span: pick upper
+                     mid))
+            ;; horizontally center padded id
+            raw-label (str " " id " ")
+            lbl (subs raw-label 0 (min (count raw-label) vw))
+            start-x (+ vx0 (max 0 (quot (- vw (count lbl)) 2)))]
+        (reduce
+         (fn [r [i ch]]
+           (let [rx (+ start-x i)]
+             (if (and (<= 0 line) (< line h-max)
+                      (<= 0 rx)   (< rx w-max))
+               (assoc-in r [line rx] (str ch))
+               r)))
+         radar'
+         (map-indexed vector lbl)))))) 
+                                                                  
+(defn print-radar
+  "Render detections onto a blank radar (same shape as radar-data).
+   - radar-data: original radar matrix (for dimensions only)
+   - detections: seq of detections
+   - render-fn: one of render-invader / render-invader-block / render-invader-debug"
+  [radar-data detections render-fn]
+  (let [blank (blank-radar radar-data)
+        rendered (render-radar detections blank render-fn)]
+    (doseq [row rendered]
+      (println (apply str row)))))
+
+(defn print-legend
+  "Print a legend for the detections with id, score, credibility."
+  [detections]
+  (println "\nLegend:")
+  (doseq [{:keys [id score credibility]} detections]
+    (println (format "%s  score=%.2f  credibility=%.2f"
+                     id (double score) (double credibility)))))
+
+(def detections (find-invaders invaders radar-data))
+
+;; Radar with actual invader pixels
+(print-radar radar-data detections render-invader)
+(print-legend detections)
+
+;; Radar with bounding boxes (using first letter of invader label)
+(print-radar radar-data (assign-readable-ids detections) render-invader-with-id)
+(print-legend detections)
+
+;; Radar with just top-left corner markers
+(print-radar radar-data (assign-readable-ids detections) render-invader-with-id)
+(print-legend detections)
