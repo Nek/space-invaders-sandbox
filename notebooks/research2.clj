@@ -108,13 +108,13 @@
 
 (def radar-data (str->mat radar-ascii))
 
-(defn find-all-candidates [{:keys [label pattern]} radar]
+(defn find-all-candidates [{:keys [label pattern]} radar-data]
   (let [inv-w (count (first pattern))
         inv-h (count pattern)
         pattern-flat (vec (flatten pattern))
         inv-count (count pattern-flat)
-        radar-w (count (first radar))
-        radar-h (count radar)]
+        radar-w (count (first radar-data))
+        radar-h (count radar-data)]
     (vec (for [y (range (- inv-h) (+ radar-h inv-h))
                x (range (- inv-w) (+ radar-w inv-w))
                :let [r (submatrix radar-data {:x x :y y :w inv-w :h inv-h} :default "x")
